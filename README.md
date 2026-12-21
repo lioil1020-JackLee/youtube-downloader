@@ -40,8 +40,12 @@ CLI：
 python youtube_downloader.py --no-ui `
   --url "https://www.youtube.com/watch?v=..." `
   --quality 1080 `
-  --output-dir "E:\Videos"
+  --output-dir "F:\tmp" `
+  --cookies-from-browser brave
 ```
+
+程式預設輸出資料夾為 `F:\tmp`，Cookies 瀏覽器預設為 Brave；也可以在 GUI
+直接修改這兩個欄位。
 
 播放清單與字幕：
 
@@ -65,6 +69,19 @@ python youtube_downloader.py --no-ui --url "URL" --no-playlist
 ```powershell
 python youtube_downloader.py --no-ui --url "URL" --quality audio --audio-format mp3
 ```
+
+下載 MP4 影片：
+
+```powershell
+python youtube_downloader.py --no-ui `
+  --url "URL" `
+  --quality 1080 `
+  --output-dir "F:\tmp" `
+  --cookies-from-browser brave
+```
+
+選擇 `best`、`2160`、`1440`、`1080`、`720` 或 `480` 時，程式會下載影音並
+使用 FFmpeg 合併成 MP4；只有選擇 `audio` 時才會轉成 MP3、M4A 或 Opus。
 
 查看可用格式：
 

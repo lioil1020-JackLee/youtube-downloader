@@ -6,6 +6,7 @@ from unittest.mock import patch
 from youtube_downloader import (
     DownloadOptions,
     build_command,
+    parse_args,
     parse_progress,
     quality_selector,
     validate_url,
@@ -28,6 +29,12 @@ class UrlTests(unittest.TestCase):
     def test_rejects_non_http_url(self):
         with self.assertRaises(ValueError):
             validate_url("not-a-url")
+
+    def test_default_output_and_browser(self):
+        with patch("youtube_downloader.sys.argv", ["youtube_downloader.py"]):
+            args = parse_args()
+        self.assertEqual(args.output_dir, r"F:\tmp")
+        self.assertEqual(args.cookies_from_browser, "brave")
 
 
 class FormatTests(unittest.TestCase):

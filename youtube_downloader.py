@@ -235,7 +235,7 @@ class DownloadProcess:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="YouTube 影片下載器")
     parser.add_argument("--url", help="影片或播放清單網址")
-    parser.add_argument("--output-dir", default=str(Path.home() / "Downloads" / "YouTube"))
+    parser.add_argument("--output-dir", default=r"F:\tmp")
     parser.add_argument("--quality", choices=QUALITY_CHOICES, default="best")
     parser.add_argument("--audio-format", choices=AUDIO_FORMATS, default="mp3")
     parser.add_argument("--playlist", action="store_true", dest="playlist")
@@ -243,7 +243,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--subtitles", action="store_true")
     parser.add_argument("--auto-subtitles", action="store_true")
     parser.add_argument("--subtitle-languages", default="zh-TW,zh-Hant,zh,en")
-    parser.add_argument("--cookies-from-browser", choices=BROWSER_CHOICES, default="none")
+    parser.add_argument("--cookies-from-browser", choices=BROWSER_CHOICES, default="brave")
     parser.add_argument("--list-formats", action="store_true")
     parser.add_argument(
         "--update-tools",
