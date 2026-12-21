@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urlparse
 
+from tool_updater import ToolUpdater, resolve_tool_path
+
 
 APP_NAME = "YouTube Downloader"
 QUALITY_CHOICES = ("best", "2160", "1440", "1080", "720", "480", "audio")
@@ -44,7 +46,7 @@ def resource_root() -> Path:
 
 
 def tool_path(name: str) -> Path:
-    return resource_root() / "exe" / name
+    return resolve_tool_path(resource_root(), name)
 
 
 def validate_url(url: str) -> str:
@@ -70,7 +72,7 @@ def build_command(options: DownloadOptions, executable: Path | None = None) -> l
     url = validate_url(options.url)
     yt_dlp = executable or tool_path("yt-dlp.exe")
     output_dir = Path(options.output_dir).expanduser().resolve()
-    tool_dir = tool_path("yt-dlp.exe").parent
+    ffmpeg = tool_path("ffmpeg.exe")
 
     command = [
         str(yt_dlp),
@@ -86,10 +88,10 @@ def build_command(options: DownloadOptions, executable: Path | None = None) -> l
         "--download-archive",
         str(output_dir / ".youtube-downloader-archive.txt"),
         "--ffmpeg-location",
-        str(tool_dir),
+        str(ffmpeg.parent),
     ]
 
-    deno = tool_dir / "deno.exe"
+    deno = tool_path("deno.exe")
     if deno.is_file():
         command.extend(["--js-runtimes", f"deno:{deno}"])
 
@@ -243,6 +245,16 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--subtitle-languages", default="zh-TW,zh-Hant,zh,en")
     parser.add_argument("--cookies-from-browser", choices=BROWSER_CHOICES, default="none")
     parser.add_argument("--list-formats", action="store_true")
+    parser.add_argument(
+        "--update-tools",
+        action="store_true",
+        help="立即更新 yt-dlp、FFmpeg 與 Deno，完成後結束",
+    )
+    parser.add_argument(
+        "--no-auto-update",
+        action="store_true",
+        help="略過每日自動工具更新檢查",
+    )
     parser.add_argument("--no-ui", action="store_true")
     parser.set_defaults(playlist=True)
     return parser.parse_args()
@@ -271,7 +283,7 @@ def run_gui(defaults: argparse.Namespace) -> int:
 
     root = tk.Tk()
     root.title(APP_NAME)
-    root.geometry("760x610")
+    root.geometry("760x640")
     root.minsize(680, 520)
 
     icon = resource_root() / "youtube-downloader.ico"
@@ -298,6 +310,8 @@ def run_gui(defaults: argparse.Namespace) -> int:
     status_var = tk.StringVar(value="就緒")
     event_queue: queue.Queue[tuple[str, object]] = queue.Queue()
     runner = DownloadProcess()
+    updater = ToolUpdater(resource_root())
+    update_running = False
 
     ttk.Label(main, text="影片或播放清單網址").grid(row=0, column=0, sticky="w", pady=4)
     url_entry = ttk.Entry(main, textvariable=url_var)
@@ -404,6 +418,26 @@ def run_gui(defaults: argparse.Namespace) -> int:
         except Exception as exc:
             event_queue.put(("error", str(exc)))
 
+    def update_worker(force: bool) -> None:
+        try:
+            results = updater.update_all(
+                force=force,
+                on_line=lambda line: event_queue.put(("line", line)),
+            )
+            event_queue.put(("update_done", results))
+        except Exception as exc:
+            event_queue.put(("update_error", str(exc)))
+
+    def start_update(force: bool = True) -> None:
+        nonlocal update_running
+        if update_running or runner.process is not None:
+            return
+        update_running = True
+        status_var.set("正在檢查工具更新")
+        start_button.configure(state="disabled")
+        update_button.configure(state="disabled")
+        threading.Thread(target=update_worker, args=(force,), daemon=True).start()
+
     def start_download() -> None:
         try:
             options = collect_options()
@@ -422,6 +456,7 @@ def run_gui(defaults: argparse.Namespace) -> int:
         status_var.set("下載中")
         start_button.configure(state="disabled")
         cancel_button.configure(state="normal")
+        update_button.configure(state="disabled")
         append_log("=" * 64)
         threading.Thread(target=download_worker, args=(options,), daemon=True).start()
 
@@ -432,15 +467,18 @@ def run_gui(defaults: argparse.Namespace) -> int:
 
     start_button = ttk.Button(button_frame, text="開始下載", command=start_download)
     start_button.grid(row=0, column=1, padx=4)
+    update_button = ttk.Button(button_frame, text="更新工具", command=start_update)
+    update_button.grid(row=0, column=2, padx=4)
     cancel_button = ttk.Button(
         button_frame,
         text="取消",
         command=cancel_download,
         state="disabled",
     )
-    cancel_button.grid(row=0, column=2, padx=4)
+    cancel_button.grid(row=0, column=3, padx=4)
 
     def poll_events() -> None:
+        nonlocal update_running
         try:
             while True:
                 kind, value = event_queue.get_nowait()
@@ -454,6 +492,7 @@ def run_gui(defaults: argparse.Namespace) -> int:
                     status_var.set("完成" if exit_code == 0 else f"失敗，代碼 {exit_code}")
                     start_button.configure(state="normal")
                     cancel_button.configure(state="disabled")
+                    update_button.configure(state="normal")
                     if exit_code == 0:
                         progress["value"] = 100
                 elif kind == "error":
@@ -461,6 +500,26 @@ def run_gui(defaults: argparse.Namespace) -> int:
                     append_log(f"錯誤: {value}")
                     start_button.configure(state="normal")
                     cancel_button.configure(state="disabled")
+                    update_button.configure(state="normal")
+                elif kind == "update_done":
+                    update_running = False
+                    results = list(value)
+                    failures = sum(result.status == "failed" for result in results)
+                    updates = sum(result.status == "updated" for result in results)
+                    if failures:
+                        status_var.set(f"工具更新完成，{failures} 項失敗")
+                    elif updates:
+                        status_var.set(f"工具更新完成，已更新 {updates} 項")
+                    else:
+                        status_var.set("工具已是最新版")
+                    start_button.configure(state="normal")
+                    update_button.configure(state="normal")
+                elif kind == "update_error":
+                    update_running = False
+                    status_var.set("工具更新失敗")
+                    append_log(f"更新錯誤: {value}")
+                    start_button.configure(state="normal")
+                    update_button.configure(state="normal")
         except queue.Empty:
             pass
         root.after(100, poll_events)
@@ -471,6 +530,8 @@ def run_gui(defaults: argparse.Namespace) -> int:
 
     root.protocol("WM_DELETE_WINDOW", on_close)
     root.after(100, poll_events)
+    if not defaults.no_auto_update:
+        root.after(250, lambda: start_update(False))
     url_entry.focus_set()
     root.mainloop()
     return 0
@@ -478,10 +539,16 @@ def run_gui(defaults: argparse.Namespace) -> int:
 
 def main() -> int:
     args = parse_args()
+    updater = ToolUpdater(resource_root())
+    if args.update_tools:
+        results = updater.update_all(force=True)
+        return 1 if any(result.status == "failed" for result in results) else 0
     if not args.no_ui and not args.url:
         return run_gui(args)
 
     try:
+        if not args.no_auto_update:
+            updater.update_all(force=False)
         options = options_from_args(args)
         runner = DownloadProcess()
         return runner.run(options)

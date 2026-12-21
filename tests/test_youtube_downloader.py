@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from youtube_downloader import (
     DownloadOptions,
@@ -8,6 +9,12 @@ from youtube_downloader import (
     parse_progress,
     quality_selector,
     validate_url,
+)
+from tool_updater import (
+    is_onefile_runtime,
+    parse_checksum,
+    resolve_tool_path,
+    versions_match,
 )
 
 
@@ -83,6 +90,37 @@ class ProgressTests(unittest.TestCase):
 
     def test_ignores_non_progress_line(self):
         self.assertIsNone(parse_progress("[Merger] Merging formats"))
+
+
+class ToolUpdaterTests(unittest.TestCase):
+    def test_parses_named_checksum(self):
+        checksum = "a" * 64
+        text = f"{'b' * 64}  other.exe\n{checksum} *yt-dlp.exe\n"
+        self.assertEqual(parse_checksum(text, "yt-dlp.exe"), checksum)
+
+    def test_versions_match_release_suffix(self):
+        self.assertTrue(versions_match("8.0.1-essentials_build", "8.0.1"))
+        self.assertTrue(versions_match("v2.9.9", "2.9.9"))
+        self.assertFalse(versions_match("2.9.8", "2.9.9"))
+
+    def test_resolve_tool_prefers_persistent_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundled = root / "exe" / "yt-dlp.exe"
+            bundled.parent.mkdir()
+            bundled.touch()
+            self.assertEqual(resolve_tool_path(root, "yt-dlp.exe"), bundled)
+
+    def test_normal_runtime_is_not_onefile(self):
+        self.assertFalse(is_onefile_runtime(Path(__file__).parent))
+
+    def test_mei_runtime_is_onefile(self):
+        resource_dir = Path(tempfile.gettempdir()) / "_MEI12345"
+        with (
+            patch("tool_updater.sys.frozen", True, create=True),
+            patch("tool_updater.sys._MEIPASS", str(resource_dir), create=True),
+        ):
+            self.assertTrue(is_onefile_runtime(resource_dir))
 
 
 if __name__ == "__main__":

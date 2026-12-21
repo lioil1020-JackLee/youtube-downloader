@@ -11,6 +11,7 @@ Windows YouTube 影片下載器，使用官方 `yt-dlp.exe` 作為下載核心�
 - Edge、Chrome、Firefox、Brave cookies
 - 下載進度、取消、續傳與下載紀錄
 - GUI 與 CLI
+- 啟動時每日自動檢查並更新 yt-dlp、FFmpeg 與 Deno
 - onedir 與 onefile PyInstaller 發布設定
 
 只應下載自行上傳、取得授權、公共領域或平台明確允許下載的內容。
@@ -86,6 +87,20 @@ pyinstaller --noconfirm --clean youtube-downloader-onedir.spec
 pyinstaller --noconfirm --clean youtube-downloader-onefile.spec
 ```
 
-## 更新 yt-dlp
+## 工具自動更新
 
-可直接以官方最新版 `yt-dlp.exe` 取代 `exe/yt-dlp.exe`，不需要修改 Python 程式。
+GUI 啟動後會在背景檢查更新，也可以按「更新工具」立即更新。CLI 可強制更新：
+
+```powershell
+python youtube_downloader.py --update-tools
+```
+
+一般 CLI 下載也會每日檢查一次；需要略過時使用 `--no-auto-update`。
+
+- yt-dlp：官方 GitHub Release `yt-dlp.exe`
+- FFmpeg：Gyan release essentials Windows build
+- Deno：官方 GitHub Release Windows x64 ZIP
+
+更新器會先核對發行者提供的 SHA-256，再執行版本檢查及原子替換。原始碼與
+`onedir` 更新各自的 `exe/`；`onefile` 因內嵌檔案位於暫存目錄，更新版會保存
+在 `%LOCALAPPDATA%\youtube-downloader\tools`，執行時會優先使用該目錄。
