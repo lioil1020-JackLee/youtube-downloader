@@ -1,0 +1,10 @@
+__pycache__/
+*.py[oc]
+.venv/
+build/
+dist/
+output/
+.youtube-downloader-archive.txt
+
+!exe/
+!exe/*.exe

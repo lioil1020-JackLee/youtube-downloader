@@ -1,0 +1,44 @@
+name: Build YouTube Downloader
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        build_type: [onedir, onefile]
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: true
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - run: uv python install 3.12
+      - run: uv sync --group dev
+
+      - name: Build
+        shell: pwsh
+        run: |
+          uv run pyinstaller --noconfirm --clean "youtube-downloader-${{ matrix.build_type }}.spec"
+          if ("${{ matrix.build_type }}" -eq "onedir") {
+            Compress-Archive -Path dist/youtube-downloader/* -DestinationPath dist/youtube-downloader-windows-onedir.zip
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: youtube-downloader-${{ matrix.build_type }}
+          path: |
+            dist/*.zip
+            dist/*.exe
