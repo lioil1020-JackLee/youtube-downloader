@@ -224,8 +224,6 @@ def build_command(
         f"home:{output_dir}",
         "--paths",
         f"temp:{temp_dir}",
-        "--download-archive",
-        str(output_dir / f".youtube-downloader-archive-{profile}.txt"),
         "--ffmpeg-location",
         str(ffmpeg.parent),
     ]
@@ -462,7 +460,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--subtitles", action="store_true")
     parser.add_argument("--auto-subtitles", action="store_true")
     parser.add_argument("--subtitle-languages", default="zh-TW,zh-Hant,zh,en")
-    parser.add_argument("--cookies-from-browser", choices=BROWSER_CHOICES, default="brave")
+    parser.add_argument("--cookies-from-browser", choices=BROWSER_CHOICES, default="none")
     parser.add_argument("--list-formats", action="store_true")
     parser.add_argument(
         "--update-tools",

@@ -4,8 +4,6 @@ __pycache__/
 build/
 dist/
 output/
-.youtube-downloader-archive.txt
-
 !exe/
 !exe/*.exe
 
@@ -13,6 +11,5 @@ build-rebuild/
 dist-rebuild/
 exe/*.new
 
-.youtube-downloader-archive-*.txt
 youtube-temp/
 dist-rebuild-final/

@@ -49,7 +49,7 @@ class UrlTests(unittest.TestCase):
         with patch("youtube_downloader.sys.argv", ["youtube_downloader.py"]):
             args = parse_args()
         self.assertEqual(args.output_dir, r"F:\tmp")
-        self.assertEqual(args.cookies_from_browser, "brave")
+        self.assertEqual(args.cookies_from_browser, "none")
 
 
 class FormatTests(unittest.TestCase):
@@ -134,22 +134,24 @@ class CommandTests(unittest.TestCase):
             Path(tempfile.gettempdir()).resolve() / "youtube-downloader",
         )
 
-    def test_archive_does_not_block_different_output_formats(self):
+    def test_output_formats_use_distinct_filenames_without_archive(self):
         video = build_command(DownloadOptions("https://youtu.be/abcdefghijk", ".", output_format="mp4"), Path("yt-dlp.exe"))
         audio = build_command(DownloadOptions("https://youtu.be/abcdefghijk", ".", output_format="mp3"), Path("yt-dlp.exe"))
-        self.assertNotEqual(video[video.index("--download-archive")+1], audio[audio.index("--download-archive")+1])
+        self.assertNotIn("--download-archive", video)
+        self.assertNotIn("--download-archive", audio)
         self.assertIn("[MP4-BEST]", video[video.index("--output")+1])
         self.assertIn("[MP3]", audio[audio.index("--output")+1])
         self.assertEqual(selected_format(DownloadOptions("https://youtu.be/abcdefghijk", ".")), "mp4")
 
-    def test_archive_and_filename_do_not_block_quality_upgrade(self):
+    def test_quality_profiles_use_distinct_filenames_without_archive(self):
         best_options = DownloadOptions("https://youtu.be/abcdefghijk", ".", quality="best", output_format="mp4")
         hd_options = DownloadOptions("https://youtu.be/abcdefghijk", ".", quality="1080", output_format="mp4")
         best = build_command(best_options, Path("yt-dlp.exe"))
         hd = build_command(hd_options, Path("yt-dlp.exe"))
         self.assertEqual(download_profile(best_options), "mp4-best")
         self.assertEqual(download_profile(hd_options), "mp4-1080")
-        self.assertNotEqual(best[best.index("--download-archive")+1], hd[hd.index("--download-archive")+1])
+        self.assertNotIn("--download-archive", best)
+        self.assertNotIn("--download-archive", hd)
         self.assertIn("[MP4-BEST]", best[best.index("--output")+1])
         self.assertIn("[MP4-1080]", hd[hd.index("--output")+1])
 

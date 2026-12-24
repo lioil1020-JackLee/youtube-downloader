@@ -11,7 +11,7 @@ Windows YouTube 影片下載器，使用官方 `yt-dlp.exe` 作為下載核心�
 - GUI 版無黑色命令視窗；下載與更新訊息皆在圖形介面顯示
 - 人工字幕與自動字幕，可指定語言
 - Edge、Chrome、Firefox、Brave cookies
-- 下載進度、取消、續傳與下載紀錄
+- 下載進度、取消與續傳
 - GUI 與 CLI
 - 啟動時每日自動檢查並更新 yt-dlp、FFmpeg 與 Deno
 - onedir 與 onefile PyInstaller 發布設定
@@ -46,8 +46,10 @@ python youtube_downloader.py --no-ui `
   --cookies-from-browser brave
 ```
 
-程式預設輸出資料夾為 `F:\tmp`，Cookies 瀏覽器預設為 Brave；也可以在 GUI
-直接修改這兩個欄位。
+程式預設輸出資料夾為 `F:\tmp`，Cookies 瀏覽器預設為 `none`；也可以在 GUI
+直接修改這兩個欄位。一般公開影片不需要瀏覽器 Cookies。只有年齡限制、會員限定、
+私人影片或其他需要登入驗證的內容，才需要選擇已登入 YouTube 的瀏覽器。使用瀏覽器
+Cookies 前請先完全關閉該瀏覽器，避免 Cookie 資料庫被鎖定而無法讀取。
 
 播放清單與字幕：
 
@@ -84,7 +86,7 @@ python youtube_downloader.py --no-ui `
   --cookies-from-browser brave
 ```
 
-在 GUI 選擇「輸出格式」即可切換影片與純音訊；選純音訊時畫質欄會停用。CLI 可使用 `--output-format mp4`（或 mkv、webm、mp3、m4a、opus、wav、flac）。舊版 `--quality audio --audio-format mp3` 仍相容。不同格式與影片畫質各有獨立下載紀錄及檔名識別，避免轉成音訊時誤刪影片，也允許日後重新下載較高畫質。
+在 GUI 選擇「輸出格式」即可切換影片與純音訊；選純音訊時畫質欄會停用。CLI 可使用 `--output-format mp4`（或 mkv、webm、mp3、m4a、opus、wav、flac）。舊版 `--quality audio --audio-format mp3` 仍相容。不同格式與影片畫質各有獨立檔名識別，避免轉成音訊時誤刪影片，也允許日後重新下載較高畫質。程式不建立 yt-dlp 下載紀錄檔，因此輸出資料夾不會產生 `.youtube-downloader-archive-*`。
 
 程式會在作業系統暫存目錄的 `youtube-downloader` 下建立本次執行專用的 session。成功、失敗、取消或例外結束時都會自動刪除本次 session，不需要人工清理。yt-dlp 與 FFmpeg 需要可由不同程序共同存取的檔案路徑，因此這是自動管理的系統暫存，不宣稱為純記憶體暫存。
 
