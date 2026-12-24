@@ -7,7 +7,9 @@ a = Analysis(
     binaries=[],
     datas=[
         ('youtube-downloader.ico', '.'),
-        ('exe', 'exe'),
+        ('exe/yt-dlp.exe', 'exe'),
+        ('exe/ffmpeg.exe', 'exe'),
+        ('exe/deno.exe', 'exe'),
     ],
     hiddenimports=[],
     hookspath=[],
@@ -29,7 +31,7 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=True,
-    console=True,
+    console=False,
     icon=['youtube-downloader.ico'],
 )
 

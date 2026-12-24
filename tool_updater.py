@@ -33,6 +33,7 @@ class ToolRelease:
     checksum_url: str
     asset_name: str
     archive_member: str | None = None
+    asset_digest: str | None = None
 
 
 @dataclass(frozen=True)
@@ -98,13 +99,21 @@ def _github_release(repository: str) -> dict[str, object]:
     return json.loads(payload.decode("utf-8"))
 
 
-def _github_asset(release: dict[str, object], name: str) -> str:
+def _github_asset_record(release: dict[str, object], name: str) -> dict:
     for asset in release.get("assets", []):
-        if isinstance(asset, dict) and asset.get("name") == name:
-            url = asset.get("browser_download_url")
-            if isinstance(url, str):
-                return url
+        if isinstance(asset, dict) and asset.get("name") == name and isinstance(asset.get("browser_download_url"), str):
+            return asset
     raise RuntimeError(f"GitHub Release 缺少資產: {name}")
+
+
+def _github_asset(release: dict[str, object], name: str) -> str:
+    return _github_asset_record(release, name)["browser_download_url"]
+
+
+def _github_digest(release: dict[str, object], name: str) -> str | None:
+    digest = str(_github_asset_record(release, name).get("digest") or "")
+    match = re.fullmatch(r"sha256:([a-fA-F0-9]{64})", digest)
+    return match.group(1).lower() if match else None
 
 
 def latest_yt_dlp() -> ToolRelease:
@@ -123,13 +132,16 @@ def latest_deno() -> ToolRelease:
     release = _github_release("denoland/deno")
     version = str(release["tag_name"]).lstrip("v")
     asset_name = "deno-x86_64-pc-windows-msvc.zip"
+    digest = _github_digest(release, asset_name)
+    checksum_url = "" if digest else _github_asset(release, f"{asset_name}.sha256sum")
     return ToolRelease(
         name="Deno",
         version=version,
         download_url=_github_asset(release, asset_name),
-        checksum_url=_github_asset(release, f"{asset_name}.sha256sum"),
+        checksum_url=checksum_url,
         asset_name=asset_name,
         archive_member="deno.exe",
+        asset_digest=digest,
     )
 
 
@@ -158,18 +170,21 @@ RELEASE_LOADERS: tuple[tuple[str, Callable[[], ToolRelease], str], ...] = (
 
 def parse_checksum(text: str, asset_name: str) -> str:
     expected_name = Path(asset_name).name.lower()
-    fallback: str | None = None
-    for line in text.splitlines():
-        match = re.search(r"\b([0-9a-fA-F]{64})\b(?:\s+\*?(.+))?", line.strip())
-        if not match:
-            continue
-        digest = match.group(1).lower()
-        filename = (match.group(2) or "").strip().replace("\\", "/")
-        if filename and Path(filename).name.lower() == expected_name:
-            return digest
-        fallback = fallback or digest
-    if fallback and len(text.splitlines()) == 1:
-        return fallback
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    for line in lines:
+        # GNU sha256sum, BSD/OpenSSL SHA256(filename)=hash, or hash-only sidecar.
+        match = re.fullmatch(r"([0-9a-fA-F]{64})(?:\s+[*]?(.+))?", line)
+        if match:
+            digest, filename = match.groups()
+            if filename is None and len(lines) == 1:
+                return digest.lower()
+        else:
+            bsd = re.fullmatch(r"SHA256\s*\((.+)\)\s*=\s*([0-9a-fA-F]{64})", line, re.IGNORECASE)
+            if not bsd:
+                continue
+            filename, digest = bsd.groups()
+        if filename and Path(filename.strip().replace("\\", "/")).name.lower() == expected_name:
+            return digest.lower()
     raise RuntimeError(f"校驗檔中找不到 {asset_name} 的 SHA-256")
 
 
@@ -196,12 +211,16 @@ def executable_version(path: Path, display_name: str) -> str | None:
             errors="replace",
             timeout=20,
             check=False,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
     except (OSError, subprocess.SubprocessError):
         return None
     if result.returncode != 0:
         return None
-    first_line = (result.stdout or result.stderr).splitlines()[0]
+    lines = (result.stdout or result.stderr or "").splitlines()
+    if not lines:
+        return None
+    first_line = lines[0]
     if display_name == "FFmpeg":
         match = re.search(r"ffmpeg version\s+([^\s]+)", first_line, re.IGNORECASE)
         return match.group(1) if match else first_line.strip()
@@ -244,8 +263,7 @@ def _install_release(
     with tempfile.TemporaryDirectory(prefix="youtube-downloader-update-") as directory:
         temp_dir = Path(directory)
         download = temp_dir / release.asset_name
-        checksum_text = _request_text(release.checksum_url)
-        expected_checksum = parse_checksum(checksum_text, release.asset_name)
+        expected_checksum = release.asset_digest or parse_checksum(_request_text(release.checksum_url), release.asset_name)
 
         on_line(f"{release.name}: 下載 {release.version}")
         download.write_bytes(_request_bytes(release.download_url, timeout=300.0))
@@ -265,14 +283,17 @@ def _install_release(
         installed_version = executable_version(candidate, release.name)
         if not installed_version:
             raise RuntimeError(f"{release.name} 新檔案無法執行版本檢查")
-        if release.name != "FFmpeg" and not versions_match(installed_version, release.version):
+        if not versions_match(installed_version, release.version):
             raise RuntimeError(
                 f"{release.name} 版本不符: 預期 {release.version}，實際 {installed_version}"
             )
 
         replacement = destination.with_suffix(destination.suffix + ".new")
-        shutil.copy2(candidate, replacement)
-        os.replace(replacement, destination)
+        try:
+            shutil.copy2(candidate, replacement)
+            os.replace(replacement, destination)
+        finally:
+            replacement.unlink(missing_ok=True)
         return installed_version
 
 
@@ -351,5 +372,7 @@ class ToolUpdater:
             results.append(result)
             on_line(result.message)
 
-        self._save_checked()
+        # A partial failure must not suppress the next automatic retry.
+        if not any(result.status == "failed" for result in results):
+            self._save_checked()
         return results

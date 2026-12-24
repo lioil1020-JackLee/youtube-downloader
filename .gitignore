@@ -8,3 +8,11 @@ output/
 
 !exe/
 !exe/*.exe
+
+build-rebuild/
+dist-rebuild/
+exe/*.new
+
+.youtube-downloader-archive-*.txt
+youtube-temp/
+dist-rebuild-final/
