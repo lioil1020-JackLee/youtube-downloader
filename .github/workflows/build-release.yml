@@ -38,18 +38,26 @@ jobs:
       - name: Sync project
         run: uv sync --locked --group dev
 
-      - name: Verify updater and install release tools
+      - name: Run tests
+        run: uv run python -m unittest discover -s tests -v
+
+      - name: Verify bundled release tools
         shell: pwsh
         run: |
-          uv run python -m unittest discover -s tests -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          uv run python tool_updater.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           foreach ($tool in @('exe/yt-dlp.exe', 'exe/ffmpeg.exe', 'exe/deno.exe')) {
             if (!(Test-Path -LiteralPath $tool)) {
-              throw "Required release tool was not downloaded: $tool"
+              throw "Required release tool is missing: $tool"
+            }
+            if ((Get-Item -LiteralPath $tool).Length -lt 1MB) {
+              throw "Required release tool is not a hydrated executable: $tool"
             }
           }
+          & 'exe/yt-dlp.exe' --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & 'exe/ffmpeg.exe' -version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & 'exe/deno.exe' --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Clean previous build outputs
         shell: pwsh
