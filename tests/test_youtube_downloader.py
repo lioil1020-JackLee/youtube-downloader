@@ -118,7 +118,7 @@ class CommandTests(unittest.TestCase):
     def test_temp_and_final_paths_separate_and_stable(self):
         with tempfile.TemporaryDirectory() as root:
             opts = DownloadOptions("https://youtu.be/abcdefghijk", str(Path(root)/"final"), output_format="mp4")
-            cache = Path(root) / "cache"
+            cache = Path(root) / "nested" / ".." / "cache"
             home,temp = download_paths(opts, cache)
             cmd = build_command(opts, Path("yt-dlp.exe"), temp_root=cache)
             self.assertEqual(temp.parent, Path(root).resolve()/"cache")

@@ -181,7 +181,7 @@ def download_paths(
     if not options.output_dir.strip():
         raise ValueError("請選擇輸出資料夾")
     output = Path(options.output_dir).expanduser().resolve()
-    root = temp_root or system_temp_root()
+    root = Path(temp_root or system_temp_root()).expanduser().resolve()
     key = hashlib.sha256(os.path.normcase(str(output)).encode("utf-8")).hexdigest()[:12]
     profile = download_profile(options)
     return output, root / f"youtube-{key}-{profile}"
